@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>GrievanceIQ technical note</title>
+<style>
+@page { size: A4; margin: 14mm 15mm 14mm 15mm; }
+* { box-sizing: border-box; }
+body { font: 9.4pt/1.38 "Segoe UI", Inter, Arial, sans-serif; color: #171717; margin: 0; }
+h1 { font-size: 19pt; font-weight: 500; margin: 0 0 2px; }
+h2 { font-size: 11.5pt; font-weight: 600; margin: 12px 0 4px; color: #0f766e; }
+h3 { font-size: 9.6pt; font-weight: 600; margin: 8px 0 2px; }
+p { margin: 0 0 5px; } ul { margin: 2px 0 5px; padding-left: 16px; } li { margin: 0 0 2px; }
+.meta { color: #525252; font-size: 8.8pt; margin-bottom: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 8.7pt; margin: 4px 0 6px; }
+th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid #d4d4d4; vertical-align: top; }
+th { background: #f4f4f5; font-weight: 600; }
+.note { background: #f4f4f5; border-left: 3px solid #0f766e; padding: 5px 8px; margin: 5px 0; font-size: 8.8pt; }
+.warn { border-left-color: #b4452e; }
+.two { display: flex; gap: 14px; } .two > div { flex: 1; }
+svg text { font-family: "Segoe UI", Arial, sans-serif; }
+table, svg, .note, .two { break-inside: avoid; } h2, h3 { break-after: avoid; }
+.small { font-size: 8.3pt; color: #525252; }
+</style></head><body>
+
+<h1>GrievanceIQ: technical note</h1>
+<div class="meta">Team Xlerate · Team ID J69D-1E1N · Odisha Energy Innovation Hackathon 2027 · Problem 6, Consumer Grievance Intelligence System</div>
+
+<div class="note"><b>How to read the numbers.</b> Every result below is measured on the <b>validation months (Dec 2025 – Jan 2026)</b> with models trained on Apr – Nov 2025. Thresholds and offsets were fitted on odd days and results are reported on even days. These are <b>not hidden-test scores</b>; the hidden-test answers (Feb – Mar 2026) are held by the organisers and we make no claim about them.</div>
+
+<h2>1. Problem and approach</h2>
+<p>Complaint desks sort complaints largely by hand, so urgent safety cases wait, some complaints reach the wrong office, and nobody knows early which will miss their response-time deadline. From <b>intake details only</b> (channel, date and time, circle, division, sub-division, section, rural or urban, tariff category) GrievanceIQ recommends: the complaint type and sub-type, the resolving office, the resolution time with an 80% range, the probability of missing the official deadline, a safety flag, duplicates and suspected local outages. Every output is a <b>recommendation with plain reasons</b>; officers confirm or correct it, supervisors approve corrections, and nothing is dispatched or closed automatically.</p>
+
+<h2>2. Data and validation design</h2>
+<ul>
+<li><b>Data:</b> official masked complaint table, Apr 2025 – Mar 2026: 742,132 training, 91,685 validation and 122,466 hidden-test rows, plus the response-time rules file. There is no complaint text and no coordinates. Seven complaint types, eleven sub-types, three offices. Emergency is about 0.2% of complaints and Meter Reading about 0.07%. Complaint volume halves from Nov 2025.</li>
+<li><b>No leakage:</b> every feature uses the past only. Rolling counts look strictly backwards, and label history uses earlier months only. Unit tests check that appending a future row changes nothing and that a label from the same or a later month never leaks into a feature.</li>
+<li><b>Honest evaluation:</b> thresholds, offsets and calibration are fitted on odd validation days and reported on even days. The models that score the hidden months are refit on Apr – Jan.</li>
+<li><b>Baseline named in the guide:</b> the most common type for the same channel, area and consumer category (type macro-F1 0.300).</li>
+</ul>
+
+<h2>3. Models</h2>
+<table>
+<tr><th style="width:21%">Task</th><th style="width:34%">Method</th><th>Notes</th></tr>
+<tr><td>Complaint type (7 classes)</td><td>LightGBM multiclass, square-root class weights</td><td>per-class log-offsets tuned for macro-F1</td></tr>
+<tr><td>Sub-type (11 classes)</td><td>LightGBM multiclass</td><td>nested under type</td></tr>
+<tr><td>Office routing</td><td>type → office mapping</td><td>office is fixed by type in the training data, so routing follows the type model</td></tr>
+<tr><td>Resolution time</td><td>LightGBM, L1 loss on log(1+hours)</td><td>80% range from log-residual quantiles per predicted type</td></tr>
+<tr><td>Deadline breach</td><td>LightGBM binary per sub-type deadline, isotonic calibration</td><td>deadlines come from the official rules file through a provisional sub-type mapping; Emergency has no rule, so it gets priority handling</td></tr>
+<tr><td>Dynamic risk</td><td>conditional-survival estimate anchored to the calibrated probability</td><td>risk rises as the deadline approaches</td></tr>
+<tr><td>Safety (Emergency)</td><td>dedicated LightGBM binary model plus the type model's top pick</td><td>flag threshold set on odd validation days (about 8% review load)</td></tr>
+<tr><td>Duplicates</td><td>same section, earlier complaint within 6 h, same predicted type, time-decayed score</td><td>linked for review, never merged or deleted</td></tr>
+<tr><td>Outage clusters</td><td>DBSCAN on time and coded sub-division position, Poisson-surprise score</td><td>always "suspected, unverified"; an officer confirms</td></tr>
+<tr><td>Explanations</td><td>TreeSHAP translated into plain words</td><td>associations, not causes</td></tr>
+</table>
+<p><b>Features (73).</b> Rolling complaint counts per section, sub-division and division from 15 minutes to 90 days; same-channel counts; gaps since the previous complaint; surge and trend ratios; calendar fields; and smoothed label history per location from earlier months. We first fixed a time-unit bug (pandas 3 timestamps) that had made the windows far too wide, so the reported figures come from the corrected pipeline. Longer windows gave a small gain (type macro-F1 0.462 to 0.465 in development).</p>
+
+<h2>4. Results (validation, even days)</h2>
+<table>
+<tr><th style="width:30%">Criterion in the guide</th><th style="width:25%">GrievanceIQ</th><th style="width:20%">Reference</th><th>Comment</th></tr>
+<tr><td>Type classification</td><td><b>macro-F1 0.470</b>, accuracy 67.9%, balanced accuracy 46.9%</td><td>baseline macro-F1 0.300, accuracy 57.8%</td><td>rare types are the hard ones: Emergency F1 0.30, Meter Reading 0.20</td></tr>
+<tr><td>Sub-type classification</td><td>accuracy 66.5%, macro-F1 0.314, balanced accuracy 31.3%</td><td>baseline accuracy 57.2%, macro-F1 0.191</td><td>voltage sub-types are no better than always guessing Low Voltage; officers must confirm them</td></tr>
+<tr><td>Routing accuracy</td><td><b>98.6%</b></td><td></td><td>office macro-F1 0.751 (Meter Reading and Billing are rare)</td></tr>
+<tr><td>Safety-critical recall</td><td><b>81.6%</b> of Emergency complaints flagged</td><td>29.1% on the type model's top pick alone</td><td>8.3% of complaints flagged for human review; 103 Emergency cases in the even-day check, so expect a few points of noise</td></tr>
+<tr><td>Safe automation</td><td><b>23.3%</b> of complaints at 94.8% accuracy</td><td>target: 95%</td><td>confidence threshold 0.768 shown in the app; just under the target, so we do not claim 95%</td></tr>
+<tr><td>Resolution-time error</td><td>MAE 89.8 h, median error 20.6 h</td><td>105.2 h (global median)</td><td>durations are heavy-tailed (median about 25 h, 90th percentile about 700 h); 80% range covers 79% of cases</td></tr>
+<tr><td>Deadline-breach flagging</td><td><b>81%</b> of breaches flagged in advance</td><td></td><td>50% false-flag rate, AUC 0.72; deadlines use a provisional mapping</td></tr>
+<tr><td>Duplicates</td><td>19.9% of validation complaints linked to an earlier one</td><td></td><td>77% of linked pairs share a true sub-type; no duplicate ground truth exists</td></tr>
+<tr><td>Outage clusters</td><td>1,481 suspected clusters on validation</td><td></td><td>52% of complaints inside clusters are true Area-outage complaints, against 18% outside; no outage ground truth exists</td></tr>
+</table>
+
+<div class="two"><div>
+<svg viewBox="0 0 330 150" width="100%"><rect x="0" y="0" width="330" height="150" fill="#fafafa"/>
+<text x="8" y="14" font-size="10" font-weight="600" fill="#171717">Emergency recall by share of complaints flagged</text>
+<line x1="36" y1="120" x2="318" y2="120" stroke="#a3a3a3"/><line x1="36" y1="24" x2="36" y2="120" stroke="#a3a3a3"/>
+<g font-size="8" fill="#525252"><text x="14" y="123">0%</text><text x="8" y="75">50%</text><text x="4" y="30">100%</text>
+<text x="52" y="134">1%</text><text x="96" y="134">2%</text><text x="150" y="134">5%</text><text x="206" y="134">10%</text><text x="258" y="134">20%</text><text x="300" y="134">30%</text></g>
+<polyline fill="none" stroke="#0f766e" stroke-width="2.2" points="56,82 102,77 154,57 210,40 262,28 304,27"/>
+<g fill="#0f766e"><circle cx="56" cy="82" r="3"/><circle cx="102" cy="77" r="3"/><circle cx="154" cy="57" r="3"/><circle cx="210" cy="40" r="3"/><circle cx="262" cy="28" r="3"/><circle cx="304" cy="27" r="3"/></g>
+<g font-size="8" fill="#171717"><text x="44" y="74">40%</text><text x="92" y="69">45%</text><text x="142" y="49">66%</text><text x="198" y="32">82%</text><text x="250" y="20">96%</text></g>
+<text x="8" y="146" font-size="7.5" fill="#737373">Validation, even days. Chosen operating point: about 8% flagged, 81.6% recall.</text></svg>
+</div><div>
+<h3>What we deliberately did not do</h3>
+<ul>
+<li>Claim hidden-test accuracy or 95% safe automation.</li>
+<li>Tune on the days we report.</li>
+<li>Present assumptions as measurements (see section 6).</li>
+<li>Adopt a voltage sub-type model that gained only 0.02 balanced accuracy, which is within noise on 134 High-Voltage cases.</li>
+</ul></div></div>
+
+<h2>5. System, human control, security and privacy</h2>
+<svg viewBox="0 0 700 74" width="100%"><g font-size="9.5" fill="#171717">
+<rect x="0" y="8" width="104" height="52" rx="8" fill="#f4f4f5" stroke="#d4d4d4"/><text x="52" y="30" text-anchor="middle">Intake details</text><text x="52" y="44" text-anchor="middle" font-size="8" fill="#525252">masked, no text</text>
+<rect x="124" y="8" width="136" height="52" rx="8" fill="#f4f4f5" stroke="#d4d4d4"/><text x="192" y="30" text-anchor="middle">Causal features</text><text x="192" y="44" text-anchor="middle" font-size="8" fill="#525252">counts, gaps, label history</text>
+<rect x="280" y="8" width="140" height="52" rx="8" fill="#f4f4f5" stroke="#d4d4d4"/><text x="350" y="30" text-anchor="middle">Models</text><text x="350" y="44" text-anchor="middle" font-size="8" fill="#525252">type, time, breach, safety</text>
+<rect x="440" y="8" width="112" height="52" rx="8" fill="#f4f4f5" stroke="#d4d4d4"/><text x="496" y="30" text-anchor="middle">API + audit log</text><text x="496" y="44" text-anchor="middle" font-size="8" fill="#525252">roles, JWT, bcrypt</text>
+<rect x="572" y="8" width="128" height="52" rx="8" fill="#e6f4f2" stroke="#0f766e"/><text x="636" y="30" text-anchor="middle">Officer decides</text><text x="636" y="44" text-anchor="middle" font-size="8" fill="#525252">supervisor approves</text></g>
+<g stroke="#737373" stroke-width="1.4" fill="none"><path d="M104 34 H124"/><path d="M260 34 H280"/><path d="M420 34 H440"/><path d="M552 34 H572"/></g></svg>
+<div class="two"><div>
+<ul>
+<li><b>Roles:</b> officer (predict, log, correct), supervisor (approve, safety and workload), analyst (read-only), admin (everything plus audit log). Role checks run on the server.</li>
+<li><b>Feedback loop:</b> corrections are stored with the AI's original recommendation. A second person must approve each one (a user cannot approve their own), and only approved corrections are exported for retraining.</li>
+<li><b>Dashboards:</b> command centre, complaint intelligence with per-complaint explanation, prediction workspace, safety, coded-area view, office performance, model lab, impact and cost calculator, review and audit.</li>
+</ul></div><div>
+<ul>
+<li><b>Security:</b> bcrypt password hashes, signed tokens with a server-side session table so sessions can be revoked, login lockout after five failures, security headers, input validation against the real hierarchy, every login, prediction, correction and review written to an audit log.</li>
+<li><b>Privacy:</b> masked data only, no attempt to identify consumers, nothing sent outside the deployment, and the whole stack (FastAPI, PostgreSQL or SQLite, React) can run on the utility's own servers. Challenge data stays out of the repository and will be deleted by 31 Jan 2027.</li>
+</ul></div></div>
+
+<h2>6. Business case (assumptions, not measurements)</h2>
+<p>The Impact page separates measured model results from assumptions, and its cost calculator is fully editable. The figures below use stated assumptions. Common to all: officer cost ₹250 per hour, 3 minutes of manual triage per complaint, 30 minutes per rework. The conservative DISCOM-wide case assumes 10 lakh complaints a year, 15% automated (measured: 23.3%) and 5% misrouted with 30% of those fixed. The base case assumes 25% automated, 6% misrouted with 40% fixed, and ₹300 avoided on 1% of complaints. The pilot assumes 1.5 lakh complaints a year.</p>
+<table>
+<tr><th>Scenario (3-year horizon)</th><th>Annual saving</th><th>Annual cost</th><th>One-time cost</th><th>ROI (3 yr)</th><th>Payback</th><th>Cost per 1,000 complaints</th></tr>
+<tr><td>DISCOM-wide, conservative (no penalty benefit)</td><td>₹37.5 lakh</td><td>₹19 lakh</td><td>₹12 lakh</td><td>63%</td><td>about 8 months</td><td>₹1,900</td></tr>
+<tr><td>DISCOM-wide, base (with penalties avoided)</td><td>₹91 lakh</td><td>₹24 lakh</td><td>₹12 lakh</td><td>226%</td><td>about 2 months</td><td>₹2,400</td></tr>
+<tr><td>One-circle pilot, base</td><td>₹10.5 lakh</td><td>₹9 lakh</td><td>₹8 lakh</td><td>-10%</td><td>about 64 months</td><td>₹6,000</td></tr>
+</table>
+<p>A single-circle pilot does not pay for itself, so we present it as a subsidised MVP (one division, shadow mode, human approval on every recommendation, about ₹8 lakh and 8 – 10 weeks); the case rests on scale. Penalties avoided are the least certain benefit, because the data holds no penalty or escalation records, so we lead with the conservative case. Reduction in resolution time, duplicate tickets, escalations and officer time cannot be measured offline and need a pilot.</p>
+
+<h2>7. Limitations</h2>
+<ul>
+<li>No complaint text, so voltage sub-types and many type confusions cannot be separated from intake details alone.</li>
+<li>Emergency is rare; recall comes from a review-load policy and a person reviews every flagged case. The check has only 103 Emergency cases.</li>
+<li>The deadline mapping from sub-type to hours is provisional and must be verified against the regulator's rules before real use. Escalation risk is a heuristic because there are no escalation labels.</li>
+<li>Complaint volume changes over time (it halves from Nov 2025), so thresholds must be re-checked on fresh months before deployment.</li>
+<li>Hidden-test performance is unknown. Safe automation is 94.8%, just below the 95% bar.</li>
+</ul>
+
+<h2>8. Reproducibility</h2>
+<p>Code, tests (12 passing: causality, no label leakage, rules, dynamic risk, authentication, role checks, lockout, prediction, four-eyes review), API reference, model card and demo script are in the repository. The pipeline runs in order: <i>official_pipeline experiment</i> → <i>final</i> → <i>app_build</i> → <i>fix_intervals</i> → <i>upgrade_safety</i> → <i>subtype_report</i>. Docker files are provided but were not run on the development machine. The 3-minute demo video shows each role using the live application on validation data.</p>
+</body></html>

@@ -1,0 +1,24 @@
+data/official/
+data/processed/
+*.parquet
+.env
+*.db
+node_modules/
+__pycache__/
+models/official/
+submissions/
+.env
+*.db
+backend/.demo_credentials
+frontend/node_modules/
+frontend/dist/
+
+# demo build artefacts (frames and videos show masked official data)
+demo/work/
+demo/out/
+
+models/
+data/synthetic/complaints_synthetic.csv
+data/synthetic/synthetic_ground_truth.csv
+frontend/npm-install.log
+frontend/*.log

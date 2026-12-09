@@ -1,0 +1,24 @@
+@import "tailwindcss";
+@theme {
+  --color-navy-950: #0a0a0b; --color-navy-900: #0f0f10; --color-navy-800: #19191b; --color-navy-700: #232325;
+  --color-teal-500: #0f766e; --color-teal-400: #5eead4; --color-blue-500: #3b6ea8;
+  --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+html, body, #root { height: 100%; }
+body { margin: 0; background: #fafafa; color: #171717; font-family: var(--font-sans); font-size: 14px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.card { background: #fff; border: 1px solid rgba(23,23,23,.08); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.btn { background: #171717; color: #fff; border-radius: 8px; padding: 8px 16px; font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 150ms var(--ease-out), transform 150ms var(--ease-out); }
+.btn:hover { background: #333; }
+.btn:active { transform: scale(0.98); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn-teal { background: #0f766e; } .btn-teal:hover { background: #115e59; }
+.btn-ghost { background: #fff; color: #171717; border: 1px solid rgba(23,23,23,.14); } .btn-ghost:hover { background: #f4f4f5; }
+.btn:focus-visible, .inp:focus-visible, a:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
+.inp { border: 1px solid rgba(23,23,23,.14); border-radius: 8px; padding: 8px 12px; font-size: 14px; background: #fff; width: 100%; transition: border-color 150ms var(--ease-out); }
+.inp:focus { outline: 2px solid #0f766e; outline-offset: 0; border-color: transparent; }
+table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.t th { text-align: left; color: #525252; font-weight: 500; padding: 8px 12px; border-bottom: 1px solid rgba(23,23,23,.08); background: #fafafa; position: sticky; top: 0; }
+table.t td { padding: 8px 12px; border-bottom: 1px solid rgba(23,23,23,.06); white-space: nowrap; }
+table.t tr.row { transition: background-color 120ms var(--ease-out); }
+table.t tr.row:hover { background: #f4f4f5; cursor: pointer; }

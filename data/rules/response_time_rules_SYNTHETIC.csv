@@ -1,0 +1,32 @@
+complaint_type,complaint_sub_type,allowed_hours,is_safety_critical
+Supply Interruption,No power in area,8,0
+Supply Interruption,No power - single consumer,12,0
+Supply Interruption,Frequent tripping,24,0
+Supply Interruption,Single phase supply,12,0
+Supply Interruption,Planned outage query,24,0
+Voltage Problem,Low voltage,48,0
+Voltage Problem,High voltage / fluctuation,48,0
+Billing,Excess bill,168,0
+Billing,Bill not received,168,0
+Billing,Wrong tariff applied,240,0
+Billing,Payment not updated,120,0
+Metering,Meter faulty,120,0
+Metering,Meter stopped / not working,120,0
+Metering,Meter reading dispute,168,0
+Metering,Meter replacement request,240,0
+Distribution Equipment,Transformer failure,48,0
+Distribution Equipment,Transformer overload,72,0
+Distribution Equipment,Line sagging / damaged conductor,72,0
+Safety Hazard,Fallen / broken live wire,2,1
+Safety Hazard,Sparking at pole or transformer,4,1
+Safety Hazard,Leaning / damaged pole,8,1
+Safety Hazard,Electric shock / earthing hazard,4,1
+Street Light,Street light not working,72,0
+Street Light,Street light burning in daytime,72,0
+New Connection / Load,New connection delay,360,0
+New Connection / Load,Load enhancement,360,0
+New Connection / Load,Name / ownership change,360,0
+Service & Conduct,Staff conduct,168,0
+Service & Conduct,Delay in service by office,120,0
+General Enquiry,Information request,72,0
+General Enquiry,Other,120,0

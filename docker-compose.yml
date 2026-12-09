@@ -1,0 +1,45 @@
+# docker compose up --build        (needs a .env file, see .env.example, and the processed data/models mounted below)
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: giq
+      POSTGRES_PASSWORD: ${GIQ_DB_PASSWORD:-giq-local-only}
+      POSTGRES_DB: giq
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U giq"]
+      interval: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    env_file: .env
+    environment:
+      GIQ_DATABASE_URL: postgresql+psycopg://giq:${GIQ_DB_PASSWORD:-giq-local-only}@db:5432/giq
+      GIQ_PROCESSED_DIR: /data/processed
+      GIQ_MODEL_DIR: /models
+      GIQ_DATA_DIR: /data/official/statement_6
+    volumes:                       # kept outside the image on purpose: masked challenge data must stay on your own servers
+      - ./data/processed:/data/processed:ro
+      - ./models/official:/models:ro
+      - ./data/official/statement_6:/data/official/statement_6:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
